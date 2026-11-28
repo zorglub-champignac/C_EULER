@@ -67,7 +67,7 @@
 #include <time.h>
 
 
-#define CIBLE 24
+#define CIBLE 20
 #include "cible.h"
 
 #include "orbit.h"
@@ -405,10 +405,58 @@ key_tb compact_key(const Stage *ST) {
     ketb.tb = realloc(ketb.tb,ketb.nbKey*sizeof(ketb.tb[0])); ;
     return ketb ;
 }
+typedef struct {
+    int nh ;
+    int np ;
+    int period ;
+    u64 total ;
+} jobs_usage;
+
+static jobs_usage ju ;
+
+void init_jobs_usage(int period,u64 total,int jobs_done) {
+    ju.total = total ;
+    ju.period = period ;
+    if (jobs_done > 0) {
+        ju.np = 0 ;
+        ju.nh = jobs_done ;
+    } else  {
+        ju.np = 0 ;
+        ju.nh = 0 ;
+    }
+   fprintf(stdout," init_jobs : period=%d np=%d nh=%d\n",ju.period,ju.np,ju.nh) ;
+  }
+
+void add_job_usage(u64 cost,FILE *fp) {
+    ju.total += cost ;
+    ju.nh++ ;
+    ju.np++ ;
+    if (ju.np == ju.period  ) {
+        printf("%.1fs %d->%lld\n",(double)(clock() - c0) / CLOCKS_PER_SEC,ju.nh,ju.total); fflush(stdout);
+        if (fp != NULL) {fprintf(fp, "%d %llu\n", ju.nh,ju.total); }
+        ju.np = 0 ;
+    }
+}
+
+
+u64 do_a_job (hashCov key,u64 weight,const typeRemCov *rem0,FILE *fp ) {
+    keyToCov(key,cov);
+    for (typeRemCov p =0; p< nbPairs;  p++) {
+        rem_cov[p] = (typeRemCov)(cov[p] + rem0[p]) ;
+    }
+    cnt = 0;
+    bt(0);
+    u64 cost= weight*cnt ;
+    add_job_usage(cost,fp) ;
+}
+u64 last_job(FILE *fp ) {
+    printf("%.1fs %d->%lld\n",(double)(clock() - c0) / CLOCKS_PER_SEC,ju.nh,ju.total); fflush(stdout);
+    if (fp != NULL) {fprintf(fp, "%d %llu\n", ju.nh,ju.total); }
+}
 
 void compute_jobs( const char *fileName,const typeRemCov *rem0,all_key_tb all_tb)   {
     // long nb_leaf = ST1->nleaf;
-    char fname[64];
+    char fname[100];
     // t0 = time(NULL);
     if (fileName != NULL) {
         strcpy(fname, fileName);
@@ -439,37 +487,22 @@ void compute_jobs( const char *fileName,const typeRemCov *rem0,all_key_tb all_tb
     printf(" fichier %s, deja faits : %d\n", fname, begin_jid);
 
     tbHashElement = calloc ((1 << MEMO_BITS) , sizeof(tbHashElement[0]));
+
     int nh_period = all_tb.ketb.nbKey / 100 ;
     nh_period -= (nh_period % 10000) ;
-    int nh= 0 ;
-    int np = 0 ;
-    if (begin_jid) {
-        nh = begin_jid+1 ;
-        np=1 ;
-    }
-    for (; nh < all_tb.ketb.nbKey ; np++, nh++) {
-        hashCov key = all_tb.ketb.tb[nh].key ;
-        keyToCov(key,cov);
-        for (typeRemCov p =0; p< nbPairs;  p++) {
-            rem_cov[p] = (typeRemCov)(cov[p] + rem0[p]) ;
+    init_jobs_usage(nh_period,Total,begin_jid) ;
+    printf("nh_period=%d begin_jid=%d Total=%lld\n",nh_period,begin_jid,Total);
+    if (begin_jid < all_tb.ketb.nbKey ) {
+        for (int nh=begin_jid; nh < all_tb.ketb.nbKey ;  nh++) {
+            Total += do_a_job(all_tb.ketb.tb[nh].key,all_tb.ketb.tb[nh].weight,rem0,fp) ;
         }
-        cnt = 0;
-
-        bt(0);
-        u64 T = cnt ;
-
-        Total +=  all_tb.ketb.tb[nh].weight * T;
-        if (np == nh_period ) {
-            printf("%.1fs %d->%lld\n",(double)(clock() - c0) / CLOCKS_PER_SEC,nh,Total); fflush(stdout);
-            fprintf(fp, "%d %llu\n", nh,Total);
-            np = 0 ;
-        }
+        last_job(fp) ;
     }
-    if (nh <= all_tb.ketb.nbKey) {
-        fprintf(fp, "%d %llu\n", nh,Total);
-        printf("%.1fs %d=> T=%lld \n",(double)(clock() - c0) / CLOCKS_PER_SEC,nh,Total);
+    {
+    //    fprintf(fp, "%d %llu\n", nh,Total);
+        printf("%.1fs %d=> T=%lld \n",(double)(clock() - c0) / CLOCKS_PER_SEC,ju.nh,ju.total) ;
         fprintf(fp,"#[%.1fs] %d jobs faits dans cette session %s (dernier id %d) Total=%lld\n",
-           (double)(clock() - c0) / CLOCKS_PER_SEC, all_tb.ketb.nbKey,CIBLE_NAME,all_tb.ketb.nbKey,Total);
+           (double)(clock() - c0) / CLOCKS_PER_SEC, all_tb.ketb.nbKey,CIBLE_NAME,all_tb.ketb.nbKey,ju.total);
     }
 
     fclose(fp);

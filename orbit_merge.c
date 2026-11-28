@@ -64,7 +64,7 @@
 #include <time.h>
 
 
-#define CIBLE 5
+#define CIBLE 24
 #include "cible.h"
 
 #include "orbit.h"
@@ -74,7 +74,7 @@
 
 #define MERGE_BITS 18
 // 0x2000000=33 554 432
-#define MASK_MERGE ((1 << MERGE_BITS)-1)
+//#define MASK_MERGE ((1 << MERGE_BITS)-1)
 #define MAX_CONFLITS 20000000
 
 clock_t c0 ;
@@ -97,15 +97,7 @@ uint64_t wrapping_mul(u64 x,u64 c) {
 
 
 }
-static uint32_t hashKeyMerge(hashCov key) {
- /*   u64 z = key;
-    z = wrapping_mul(z ^ (z >> 30),0xbf58476d1ce4e5b9) ;
-    z = wrapping_mul(z ^ (z >> 27),0x94d049bb133111eb) ;
-    u64 hash = (z ^ (z >> 31)) >> (64 - MERGE_BITS) ;
-*/
-    u64 hash = wrapping_mul(key,0x9E3779B97F4A7C15) >> (64 - MERGE_BITS) ;
-    return (uint32_t) hash ;
-}
+
 
 typedef struct {
     hashCov key ;
@@ -345,7 +337,7 @@ static all_key_tb compute_merge_dev(const typeRemCov *rem0,const Stage *ST1,cons
     for (int i1=0; i1<ketb1.nbKey; i1++) {
         hashCov h1 =  ketb1.tb[i1].key ;
         for (int i2=0; i2<ketb2.nbKey; i2++) {
-            typeRemCov cov_[nbPairs] ;
+            // typeRemCov cov_[nbPairs] ;
             hashCov hC = h1 + ketb2.tb[i2].key ;
             hashCov hCb = hC & ((hC & 0xAAAAAAAAAAAAAAAA )>> 1 ) ;
             if (hCb ) {
@@ -356,7 +348,7 @@ static all_key_tb compute_merge_dev(const typeRemCov *rem0,const Stage *ST1,cons
                 bad2a++ ; continue ;
             }
             hashCov hCor = (hC & 0x5555555555555555 )| ((hC & 0xAAAAAAAAAAAAAAAA )>> 1 ) ;
-            if (hCor & mask_rem0_ask1or2 != mask_rem0_ask1or2 ) {
+            if ((hCor & mask_rem0_ask1or2) != mask_rem0_ask1or2 ) {
                 bad2b++ ; continue ;
             }
 
@@ -473,7 +465,7 @@ void compute_jobs( const char *fileName,const typeRemCov *rem0,all_key_tb all_tb
     if (nh <= all_tb.ketb.nbKey) {
         fprintf(fp, "%d %llu\n", nh,Total);
         printf("%.1fs %d=> T=%lld \n",(double)(clock() - c0) / CLOCKS_PER_SEC,nh,Total);
-        fprintf(fp,"#[%lds] %d jobs faits dans cette session %s (dernier id %d) Total=%lld\n",
+        fprintf(fp,"#[%.1fs] %d jobs faits dans cette session %s (dernier id %d) Total=%lld\n",
            (double)(clock() - c0) / CLOCKS_PER_SEC, all_tb.ketb.nbKey,CIBLE_NAME,all_tb.ketb.nbKey,Total);
     }
 
@@ -589,7 +581,7 @@ static void print_info(FILE * fout,all_key_tb all_tb) {
     fprintf(fout,"# Triplets restants a parcourir : %d\n", nbRemT);
     fprintf(fout,"# Etage 1 %ld->%d ,  Etage 2 %ld->%d  Total=%dx%d=%lld MAX=%d\n"
             ,all_tb.ST1->nleaf,all_tb.ktb1.nbKey,all_tb.ST2->nleaf,all_tb.ktb2.nbKey
-            ,all_tb.ktb1.nbKey,all_tb.ktb2.nbKey,(int64_t)all_tb.ktb1.nbKey * all_tb.ktb2.nbKey,MASK_MERGE+1) ;
+            ,all_tb.ktb1.nbKey,all_tb.ktb2.nbKey,(int64_t)all_tb.ktb1.nbKey * all_tb.ktb2.nbKey,MAX_CONFLITS) ;
 
     fprintf(fout,"# Nombre de developpement (apres le merge) = %d \n",
        all_tb.ketb.nbKey);
