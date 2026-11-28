@@ -26,3 +26,4 @@ add_executable(orbit_count6_v2 orbit_count6_v2.c)
 add_executable(orbit_general orbit_general.c
         cible.h)
 add_executable(orbit_merge orbit_merge.c cible.h orbit.h)
+add_executable(new_target orbit_merge_direct.c)
