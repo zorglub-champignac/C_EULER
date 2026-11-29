@@ -70,7 +70,7 @@
 #include "orbit.h"
 
 #define MEMO_BITS 20
-#define MEMO_LEVEL 12
+#define MEMO_LEVEL 10
 
 #define MERGE_BITS 18
 // 0x2000000=33 554 432
