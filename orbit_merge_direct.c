@@ -73,10 +73,13 @@
 #include "orbit.h"
 
 #define MEMO_BITS 20
-#define MEMO_LEVEL 8
-#define MEMO_LEVEL2 12
+#define MEMO_LEVEL 10
 
-#define MAX_CONFLITS 20000000
+#define IN_BITS 23
+
+// #define MEMO_LEVEL2 10
+
+// #define MAX_CONFLITS 20000000
 
 clock_t c0 ;
 /* ---------------------------------------------------------------- base */
@@ -91,6 +94,12 @@ static uint32_t hashKey(hashCov key) {
     __uint128_t hash = ( (((__uint128_t)key) * 0x9E3779B97F4A7C15)& 0xFFFFFFFFFFFFFFFF ) >> (64 - MEMO_BITS)  ;
     return (uint32_t) hash ;
 }
+
+static uint32_t hashKeyIn(hashCov key) {
+    __uint128_t hash = ( (((__uint128_t)key) * 0x9E3779B97F4A7C15)& 0xFFFFFFFFFFFFFFFF ) >> (64 - IN_BITS)  ;
+    return (uint32_t) hash ;
+}
+
 
 uint64_t wrapping_mul(u64 x,u64 c) {
     uint64_t mul = ( (((__uint128_t)x) * c)& 0xFFFFFFFFFFFFFFFF)  ;
@@ -117,7 +126,6 @@ remT_Type * get_remT(remT_Type * remT) {
 }
 
 hash_element *tbHashElement = NULL ;
-hash_element *tbHashElement2 = NULL ;
 
 static void bt(int k) ;
 
@@ -325,14 +333,17 @@ void init_jobs_usage(int period,u64 total,int jobs_done);
 u64 do_a_job (hashCov key,u64 weight,const typeRemCov *rem0,FILE *fp ) ;
 u64 last_job(FILE *fp ) ;
 
-/*
 typedef struct {
     FILE * fp ;
     int begin_jid ;
 } fp_jobs ;
-*/
 
-FILE * prepare_jobs( const char *fileName,const typeRemCov *rem0,ST_key_tb st_tb) ;
+typedef struct {
+    hashCov key ;
+    u64 cost ;
+} cost_by_key  ;
+
+fp_jobs prepare_jobs( const char *fileName,const typeRemCov *rem0,ST_key_tb st_tb) ;
 // time_t t0 ;
 static ST_key_tb compute_dev(const typeRemCov *rem0,const Stage *ST1,const Stage *ST2,char *fname) {
     // t0 = time(NULL);
@@ -346,6 +357,7 @@ static ST_key_tb compute_dev(const typeRemCov *rem0,const Stage *ST1,const Stage
     st_key.ktb1 = ketb1 ;
     st_key.ktb2 = ketb2 ;
     int bad1 = 0, bad2a = 0 ,bad2b = 0 ;
+
     hashCov mask_rem0_ask2 = 0 ;
     hashCov mask_rem0_ask1or2 = 0 ;
     for (int i =0;i<nbPairs;i++) {
@@ -354,8 +366,10 @@ static ST_key_tb compute_dev(const typeRemCov *rem0,const Stage *ST1,const Stage
     }
     for (int i =0;i<nbPairs;i++) { printf("%d ",rem0[i]); } printf("\n");
     printf("%llx\n",mask_rem0_ask2);
-    FILE * fp= prepare_jobs(fname,rem0,st_key) ;
-    init_jobs_usage(80000,0,0) ;
+    fp_jobs fpj = prepare_jobs(fname,rem0,st_key) ;
+    int missed = 0 ;
+    init_jobs_usage(80000,0,fpj.begin_jid) ;
+    cost_by_key *tb_key_in = calloc(1<< IN_BITS,sizeof(k_element)) ;
      for (int i1=0; i1<ketb1.nbKey; i1++) {
         hashCov h1 =  ketb1.tb[i1].key ;
         for (int i2=0; i2<ketb2.nbKey; i2++) {
@@ -373,13 +387,21 @@ static ST_key_tb compute_dev(const typeRemCov *rem0,const Stage *ST1,const Stage
             if ((hCor & mask_rem0_ask1or2) != mask_rem0_ask1or2 ) {
                 bad2b++ ; continue ;
             }
-            do_a_job (hC,ketb1.tb[i1].weight * ketb2.tb[i2].weight,rem0,fp ) ;
+            int hash_key_in = hashKeyIn(hC) ;
+            if (tb_key_in[hash_key_in].key == hC) {
+            //    ju.total += tb_key_in[hash_key_in].weight * ketb1.tb[i1].weight * ketb2.tb[i2].weight,rem0,fpj.fp ;
+                ju.total += tb_key_in[hash_key_in].cost * ketb1.tb[i1].weight * ketb2.tb[i2].weight,rem0,fpj.fp ;    } else {
+                if (tb_key_in[hash_key_in].key != 0) missed ++ ;
+                tb_key_in[hash_key_in].key= hC ;
+                tb_key_in[hash_key_in].cost = do_a_job (hC,ketb1.tb[i1].weight * ketb2.tb[i2].weight,rem0,fpj.fp ) ;
+            }
         }
     }
-    last_job(fp) ;
+    last_job(fpj.fp) ;
+    printf("ju Total=%lld Missed=%d\n",ju.total,missed) ;
     st_key.nbKeyDev = ju.nh ;
     fflush(stdout);
-    fclose(fp);
+    fclose(fpj.fp);
     check_sum(st_key.nbKeyDev,fname ) ;
 
     return st_key ;
@@ -441,7 +463,7 @@ u64 do_a_job (hashCov key,u64 weight,const typeRemCov *rem0,FILE *fp ) {
     bt(0);
     u64 cost= weight*cnt ;
     add_job_usage(cost,fp) ;
-    return cost ;
+    return cnt ;
 }
 u64 last_job(FILE *fp ) {
     printf("%.1fs %d->%lld\n",(double)(clock() - c0) / CLOCKS_PER_SEC,ju.nh,ju.total); fflush(stdout);
@@ -449,40 +471,38 @@ u64 last_job(FILE *fp ) {
     return ju.total ;
 }
 
-FILE *  prepare_jobs( const char *fileName,const typeRemCov *rem0,ST_key_tb st_tb)   {
-
+fp_jobs prepare_jobs( const char *fileName,const typeRemCov *rem0,ST_key_tb st_tb)   {
+    fp_jobs fpj ;
     char fname[100];
     if (fileName != NULL) {
         strcpy(fname, fileName);
     } else {
         sprintf(fname, "resv2_%s_%d.txt",CIBLE_NAME,0);
     }
-    int begin_jid = 0 ;
-    FILE * fp = fopen(fname, "r");
+    fpj.fp = fopen(fname, "r");
+    fpj.begin_jid = 0 ;
     u64 Total = 0 ;
-    if (fp) {
+    if (fpj.fp) {
         long jid;
         char line[200] ;
-        while (fgets(line,200,fp)) {
+        while (fgets(line,200,fpj.fp)) {
             if (line[0] != '#') {
                 if (sscanf(line, "%ld %llu", &jid, &Total) == 2) {
-                    if (jid >= begin_jid  && jid <= st_tb.nbKeyDev) {
-                        begin_jid = jid ;
+                    if (jid >= fpj.begin_jid  && jid <= st_tb.nbKeyDev) {
+                        fpj.begin_jid = jid ;
                     }
                 }
             }
         }
-        fclose(fp);
+        fclose(fpj.fp);
     }
     print_info_st(stdout,st_tb);
-    fp = fopen(fname, "a");
-    if (!fp) { perror("res"); return fp ; }
-    print_info_st(fp,st_tb);
-    printf(" fichier %s, deja faits : %d\n", fname, begin_jid);
+    fpj.fp = fopen(fname, "a");
+    if (!fpj.fp) { perror("res"); return fpj ; }
+    print_info_st(fpj.fp,st_tb);
+    printf(" fichier %s, deja faits : %d\n", fname, fpj.begin_jid);
     tbHashElement = calloc ((1 << MEMO_BITS) , sizeof(tbHashElement[0]));
-    tbHashElement2 = calloc ((1 << MEMO_BITS) , sizeof(tbHashElement2[0]));
-
-    return fp ;
+    return fpj ;
 }
 
 // recursif, developpe les triplets complementaires (nbRemT) en phase 2 apres ceux developpes par les permutations
@@ -540,42 +560,6 @@ static void bt(const int k)
     }
 }
 
-void bt_memo2(int k,uint32_t hash_key,uint32_t hash_key2) {
-    if ( k== MEMO_LEVEL2 ) {
-        hashCov key = covToKey(cov);
-        hash_key2 = hashKey(key) ;
-        if (tbHashElement2[hash_key2].key == key) {
-            cnt += tbHashElement2[hash_key2].cnt ;
-            hash_key2 = 1<<MEMO_BITS ;
-        //     return ;
-        } else {
-            tbHashElement2[hash_key2].key = key ;
-            tbHashElement2[hash_key2].cnt = 0 ;
-            // cnt_cache = 0 ;
-        }
-    } else if ( k == nbRemT) {
-        tbHashElement[hash_key].cnt ++ ;
-        if (hash_key2 != (1<<MEMO_BITS)) tbHashElement2[hash_key2].cnt ++ ;
-        cnt ++ ;
-        return ;
-    }
-    const typeRemCov pa = remT_bt[k][0]; const typeRemCov  pb = remT_bt[k][1]; const typeRemCov  pc = remT_bt[k][2];
-    if (rem_cov[pa] >= 2 && rem_cov[pb] >= 2 &&  rem_cov[pc] >= 2) {
-        rem_cov[pa]-- ; rem_cov[pb]-- ; rem_cov[pc]-- ;
-        if (cov[pa] < 2 && rem_cov[pb] >= 2 && rem_cov[pc] >= 2) { // pas encore de double attribution
-            cov[pa]++;rem_cov[pa]++; bt_memo2(k + 1,hash_key,hash_key2);cov[pa]--;rem_cov[pa]--;
-        }
-        if (cov[pb] < 2 && rem_cov[pa] >= 2 && rem_cov[pc] >= 2) { // pas encore de double attribution
-            cov[pb]++;rem_cov[pb]++; bt_memo2(k + 1,hash_key,hash_key2);cov[pb]--;rem_cov[pb]--;
-        }
-        if (cov[pc] < 2 && rem_cov[pa] >= 2 && rem_cov[pb] >= 2) { // pas encore de double attribution
-            cov[pc]++;rem_cov[pc]++; bt_memo2(k + 1,hash_key,hash_key2); cov[pc]--;rem_cov[pc]--;
-        }
-        rem_cov[pa]++ ; rem_cov[pb]++ ; rem_cov[pc]++ ;
-    }
-
-}
-
 
 void bt_memo(int k,uint32_t hash_key) {
     if ( k== MEMO_LEVEL ) {
@@ -583,7 +567,6 @@ void bt_memo(int k,uint32_t hash_key) {
         hash_key = hashKey(key) ;
         if (tbHashElement[hash_key].key == key) {
             cnt += tbHashElement[hash_key].cnt ;
-            // pb sur ce return ???
             return ;
         } else {
             tbHashElement[hash_key].key = key ;
@@ -599,33 +582,13 @@ void bt_memo(int k,uint32_t hash_key) {
     if (rem_cov[pa] >= 2 && rem_cov[pb] >= 2 &&  rem_cov[pc] >= 2) {
         rem_cov[pa]-- ; rem_cov[pb]-- ; rem_cov[pc]-- ;
         if (cov[pa] < 2 && rem_cov[pb] >= 2 && rem_cov[pc] >= 2) { // pas encore de double attribution
-            cov[pa]++;rem_cov[pa]++;
-            if (k== MEMO_LEVEL2-1) {
-                bt_memo2(k + 1,hash_key,0);
-            } else {
-                bt_memo(k + 1,hash_key);
-            }
-            cov[pa]--;rem_cov[pa]--;
+            cov[pa]++;rem_cov[pa]++; bt_memo(k + 1,hash_key); cov[pa]--;rem_cov[pa]--;
         }
         if (cov[pb] < 2 && rem_cov[pa] >= 2 && rem_cov[pc] >= 2) { // pas encore de double attribution
-            cov[pb]++;rem_cov[pb]++;
-            if (k== MEMO_LEVEL2-1) {
-                bt_memo2(k + 1,hash_key,0);
-            } else {
-                bt_memo(k + 1,hash_key);
-            }
-
-            cov[pb]--;rem_cov[pb]--;
+            cov[pb]++;rem_cov[pb]++; bt_memo(k + 1,hash_key); cov[pb]--;rem_cov[pb]--;
         }
         if (cov[pc] < 2 && rem_cov[pa] >= 2 && rem_cov[pb] >= 2) { // pas encore de double attribution
-            cov[pc]++;rem_cov[pc]++;
-            if (k== MEMO_LEVEL2-1) {
-                bt_memo2(k + 1,hash_key,0);
-            } else {
-                bt_memo(k + 1,hash_key);
-            }
-
-            cov[pc]--;rem_cov[pc]--;
+            cov[pc]++;rem_cov[pc]++; bt_memo(k + 1,hash_key); cov[pc]--;rem_cov[pc]--;
         }
         rem_cov[pa]++ ; rem_cov[pb]++ ; rem_cov[pc]++ ;
     }
@@ -647,15 +610,16 @@ static void print_info_st(FILE * fout,ST_key_tb st_key_tb) {
     fprintf(fout,"# Etage 2 : %ld affectations faisables de W2 (%d triplets), %ld orbites sous S2 "
            "(somme poids = %ld)\n", st_key_tb.ST2->wAssign,st_key_tb.ST2->nbT, st_key_tb.ST2->nleaf, tw2);
     fprintf(fout,"# Triplets restants a parcourir : %d\n", nbRemT);
-    fprintf(fout,"# Etage 1 %ld->%d ,  Etage 2 %ld->%d  Total=%dx%d=%lld MAX=%d\n"
+    fprintf(fout,"# Etage 1 %ld->%d ,  Etage 2 %ld->%d  Total=%dx%d=%lld \n"
             ,st_key_tb.ST1->nleaf,st_key_tb.ktb1.nbKey,st_key_tb.ST2->nleaf,st_key_tb.ktb2.nbKey
-            ,st_key_tb.ktb1.nbKey,st_key_tb.ktb2.nbKey,(int64_t)st_key_tb.ktb1.nbKey * st_key_tb.ktb2.nbKey,MAX_CONFLITS) ;
-
+            ,st_key_tb.ktb1.nbKey,st_key_tb.ktb2.nbKey,(int64_t)st_key_tb.ktb1.nbKey * st_key_tb.ktb2.nbKey) ;
+    /*
     fprintf(fout,"# Nombre de developpement (apres le merge) = %d \n",
-       st_key_tb.nbKeyDev);
+       st_key_tb.ketb.nbKey);
     double wAssign = ((double)st_key_tb.ST1->wAssign)*st_key_tb.ST2->wAssign ;
     fprintf(fout,"# Gain nominal sur les %.0f configurations de depart : %.1f\n",
-           wAssign,(double)wAssign / ((double)st_key_tb.nbKeyDev));
+           wAssign,(double)wAssign / ((double)st_key_tb.ketb.nbKey));
+    */
     fflush(fout);
 }
 
