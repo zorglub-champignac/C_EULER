@@ -16,6 +16,14 @@ typedef typeRemCov remT_Type[nbRemT][3];
 typedef int64_t hashCov ;
 
 /************************* structures **********************************/
+
+typedef struct {
+    int nh ;
+    int np ;
+    int period ;
+    u64 total ;
+} jobs_usage;
+
 typedef struct {
     typeRemCov pairs[MAXT] ;        // paire choisie pour chaque triplet (MAXT pour ST1, SIZE_W1 pour ST2)
     int16_t weight;                 //ponderation
@@ -44,12 +52,19 @@ typedef struct {
 
 typedef struct {
     hashCov key ;
+    u64 cnt ;
+} hash_element;
+
+typedef struct {
+    hashCov key ;
     u64 weight ;
 } k_element ;
+
 typedef struct {
     k_element *tb ;
     int nbKey ;
 } key_tb ;
+
 typedef struct {
     const Stage *ST1 ;
     key_tb ktb1 ;
@@ -57,6 +72,14 @@ typedef struct {
     key_tb ktb2 ;
     key_tb ketb ;
 } all_key_tb ;
+
+typedef struct {
+    const Stage *ST1 ;
+    key_tb ktb1 ;
+    const Stage *ST2 ;
+    key_tb ktb2 ;
+    int32_t nbKeyDev ;
+} ST_key_tb ;
 
 
 static void init_basic(void) ;

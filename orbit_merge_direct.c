@@ -67,7 +67,7 @@
 #include <time.h>
 
 
-#define CIBLE 24
+#define CIBLE 20
 #include "cible.h"
 
 #include "orbit.h"
@@ -77,10 +77,6 @@
 
 #define IN_BITS 23
 
-// #define MEMO_LEVEL2 10
-
-// #define MAX_CONFLITS 20000000
-
 clock_t c0 ;
 /* ---------------------------------------------------------------- base */
 static typeRemCov pidx[8][8]; // tableau des index[0,28[ des paires ((i,j) et (j,i) => index )
@@ -89,46 +85,15 @@ static typeRemCov tri[nbTriplets][3]; // liste des triplets
 static typeRemCov tidx[8][8][8];//  tableau des index [0,56[ des triplets ordonnés (a<b<c => index)
 static typeRemCov tp[nbTriplets][3]; // liste des index de paires associées au triplet pid[a][b], pid[a][c], pid[b][c]
 /* ------------------------------------------------ backtracking */
-
-static uint32_t hashKey(hashCov key) {
-    __uint128_t hash = ( (((__uint128_t)key) * 0x9E3779B97F4A7C15)& 0xFFFFFFFFFFFFFFFF ) >> (64 - MEMO_BITS)  ;
-    return (uint32_t) hash ;
-}
-
-static uint32_t hashKeyIn(hashCov key) {
-    __uint128_t hash = ( (((__uint128_t)key) * 0x9E3779B97F4A7C15)& 0xFFFFFFFFFFFFFFFF ) >> (64 - IN_BITS)  ;
-    return (uint32_t) hash ;
-}
+static uint32_t hashKey(hashCov key) ;
+static uint64_t wrapping_mul(u64 x,u64 c) ;
+static remT_Type * get_remT(remT_Type * remT);
 
 
-uint64_t wrapping_mul(u64 x,u64 c) {
-    uint64_t mul = ( (((__uint128_t)x) * c)& 0xFFFFFFFFFFFFFFFF)  ;
-    return mul ;
-
-
-}
-
-
-typedef struct {
-    hashCov key ;
-    u64 cnt ;
-
-} hash_element;
-
-remT_Type * get_remT(remT_Type * remT) {
-    static remT_Type * initRemT = NULL ;
-    if ( remT == NULL ) {
-        return initRemT;
-    } else {
-        initRemT = remT ;
-        return remT ;
-    }
-}
 
 hash_element *tbHashElement = NULL ;
 
 static void bt(int k) ;
-
 static void bt_memo(int k,uint32_t hash_key );
 static ST_key_tb compute_dev(const typeRemCov *rem0,const Stage *ST1,const Stage *ST2,char *fname) ;
 static void print_info_st(FILE * fout,ST_key_tb st_key_tb) ;
@@ -162,8 +127,8 @@ int main(int argc, char **argv){
         sprintf(fname, "V2_C%d_S%dxS%d_tri%dX%d_cache%dbL%d.txt",CIBLE,PERM1,G_PERM2,MAXT,SIZE_W2,
             MEMO_BITS,MEMO_LEVEL);
     }
-
     ST_key_tb st_key_tb = compute_dev(rem0,ST1,ST2,fname);
+
     if (argc >= 2 && strcmp(argv[1], "--info") == 0) {
         print_info_st(stdout,st_key_tb); return 0;
     }
@@ -174,8 +139,6 @@ int main(int argc, char **argv){
     }
         // *********  phase 2 **************************
     // developpement des feuilles par developpement recursif sur les paires de bt()
-    // suivant ls
-    // compute_jobs(fname,rem0,all_tb) ;
     return 0;
 }
 /************ BEGIN ***************** phase 1 pour ST2 et ST1 *****************************/
@@ -273,12 +236,7 @@ static void stage_leaf(Stage *S)
 // donnees partagées par bt()
 static typeRemCov  cov[nbPairs] ;
 static typeRemCov rem_cov[nbPairs] ;
-typedef struct {
-    int nh ;
-    int np ;
-    int period ;
-    u64 total ;
-} jobs_usage;
+
 
 static jobs_usage ju ;
 
@@ -288,9 +246,11 @@ int cmp_k_element (const void * k1, const void * k2) {
     else if (diff < 0) return -1 ;
     else return 0 ;
 }
+
 void merge_k_element(k_element *k1,const k_element *k2) {
     k1->weight += k2->weight ;
 }
+
 int compute_key_tb_diff (key_tb * tb_elem) {
     int nbMerge = 0 ;
     qsort(tb_elem->tb,tb_elem->nbKey,sizeof(k_element),cmp_k_element) ;
@@ -333,6 +293,7 @@ void init_jobs_usage(int period,u64 total,int jobs_done);
 u64 do_a_job (hashCov key,u64 weight,const typeRemCov *rem0,FILE *fp ) ;
 u64 last_job(FILE *fp ) ;
 
+
 typedef struct {
     FILE * fp ;
     int begin_jid ;
@@ -340,8 +301,8 @@ typedef struct {
 
 typedef struct {
     hashCov key ;
-    u64 cost ;
-} cost_by_key  ;
+    u64 cnt ;
+} cnt_by_key  ;
 
 fp_jobs prepare_jobs( const char *fileName,const typeRemCov *rem0,ST_key_tb st_tb) ;
 // time_t t0 ;
@@ -367,9 +328,11 @@ static ST_key_tb compute_dev(const typeRemCov *rem0,const Stage *ST1,const Stage
     for (int i =0;i<nbPairs;i++) { printf("%d ",rem0[i]); } printf("\n");
     printf("%llx\n",mask_rem0_ask2);
     fp_jobs fpj = prepare_jobs(fname,rem0,st_key) ;
+
     int missed = 0 ;
     init_jobs_usage(80000,0,fpj.begin_jid) ;
-    cost_by_key *tb_key_in = calloc(1<< IN_BITS,sizeof(k_element)) ;
+
+    cnt_by_key *tb_key_in = calloc(1<< IN_BITS,sizeof(tb_key_in[0])) ;
      for (int i1=0; i1<ketb1.nbKey; i1++) {
         hashCov h1 =  ketb1.tb[i1].key ;
         for (int i2=0; i2<ketb2.nbKey; i2++) {
@@ -387,14 +350,8 @@ static ST_key_tb compute_dev(const typeRemCov *rem0,const Stage *ST1,const Stage
             if ((hCor & mask_rem0_ask1or2) != mask_rem0_ask1or2 ) {
                 bad2b++ ; continue ;
             }
-            int hash_key_in = hashKeyIn(hC) ;
-            if (tb_key_in[hash_key_in].key == hC) {
-            //    ju.total += tb_key_in[hash_key_in].weight * ketb1.tb[i1].weight * ketb2.tb[i2].weight,rem0,fpj.fp ;
-                ju.total += tb_key_in[hash_key_in].cost * ketb1.tb[i1].weight * ketb2.tb[i2].weight,rem0,fpj.fp ;    } else {
-                if (tb_key_in[hash_key_in].key != 0) missed ++ ;
-                tb_key_in[hash_key_in].key= hC ;
-                tb_key_in[hash_key_in].cost = do_a_job (hC,ketb1.tb[i1].weight * ketb2.tb[i2].weight,rem0,fpj.fp ) ;
-            }
+            do_a_job (hC,ketb1.tb[i1].weight * ketb2.tb[i2].weight,rem0,fpj.fp ) ;
+
         }
     }
     last_job(fpj.fp) ;
@@ -467,7 +424,10 @@ u64 do_a_job (hashCov key,u64 weight,const typeRemCov *rem0,FILE *fp ) {
 }
 u64 last_job(FILE *fp ) {
     printf("%.1fs %d->%lld\n",(double)(clock() - c0) / CLOCKS_PER_SEC,ju.nh,ju.total); fflush(stdout);
-    if (fp != NULL) {fprintf(fp, "%d %llu\n", ju.nh,ju.total); }
+    if (fp != NULL) {
+        fprintf(fp, "%d %llu\n", ju.nh,ju.total);
+        fprintf(fp,"#%.1fs %d->%lld\n",(double)(clock() - c0) / CLOCKS_PER_SEC,ju.nh,ju.total);
+    }
     return ju.total ;
 }
 
@@ -741,6 +701,30 @@ const typeRemCov *   build_rem0(const remT_Type * remT0) {
     for (int i = 0; i < nbRemT; i++) { l_rem0[(*remT0)[i][0]]++; l_rem0[(*remT0)[i][1]]++; l_rem0[(*remT0)[i][2]]++; }
     return l_rem0 ;
 }
+
+
+static uint32_t hashKey(hashCov key) {
+    //    __uint128_t hash = ( (((__uint128_t)key) * 0x9E3779B97F4A7C15)& 0xFFFFFFFFFFFFFFFF ) >> (64 - MEMO_BITS)  ;
+    __uint128_t hash = wrapping_mul(key,0x9E3779B97F4A7C15) >> (64 - MEMO_BITS)  ;
+    return (uint32_t) hash ;
+}
+
+static uint64_t wrapping_mul(u64 x,u64 c) {
+    uint64_t mul = ( (((__uint128_t)x) * c)& 0xFFFFFFFFFFFFFFFF)  ;
+    return mul ;
+}
+
+static remT_Type * get_remT(remT_Type * remT) {
+    static remT_Type * initRemT = NULL ;
+    if ( remT == NULL ) {
+        return initRemT;
+    } else {
+        initRemT = remT ;
+        return remT ;
+    }
+}
+
+
 /****************************** outils divers ********************************************/
 
 
