@@ -503,37 +503,36 @@ static void bt(const int k)
         return ;
     }
     const typeRemCov pa = remT_bt[k][0]; const typeRemCov  pb = remT_bt[k][1]; const typeRemCov  pc = remT_bt[k][2];
-    if (rem_cov[pa] >= 2 && rem_cov[pb] >= 2 &&  rem_cov[pc] >= 2) {
-        rem_cov[pa]-- ; rem_cov[pb]-- ; rem_cov[pc]-- ;
-        if (cov[pa] < 2 && rem_cov[pb] >= 2 && rem_cov[pc] >= 2) { // pas encore de double attribution
-                cov[pa]++;rem_cov[pa]++;
-                if (k== MEMO_LEVEL-1) {
-                    bt_memo(k + 1,0);
-                } else {
-                    bt(k + 1);
-                }
-                cov[pa]--;rem_cov[pa]--;
+    if (cov[pa] < 2 && rem_cov[pa] >= 2 && rem_cov[pb] >= 3 && rem_cov[pc] >= 3) { // pas encore de double attribution
+        cov[pa]++;rem_cov[pb]--; rem_cov[pc]-- ;
+        if (k== MEMO_LEVEL-1) {
+            bt_memo(k + 1,0);
+        } else {
+            bt(k + 1);
         }
-         if (cov[pb] < 2 && rem_cov[pa] >= 2 && rem_cov[pc] >= 2) { // pas encore de double attribution
-            cov[pb]++;rem_cov[pb]++;
-             if (k== MEMO_LEVEL-1) {
-                 bt_memo(k + 1,0);
-             } else {
-                 bt(k + 1);
-             }
-             cov[pb]--;rem_cov[pb]--;
-        }
-        if (cov[pc] < 2 && rem_cov[pa] >= 2 && rem_cov[pb] >= 2) { // pas encore de double attribution
-            cov[pc]++;rem_cov[pc]++;
-            if (k== MEMO_LEVEL-1) {
-                bt_memo(k + 1,0);
-            } else {
-                bt(k + 1);
-            }
-            cov[pc]--;rem_cov[pc]--;
-        }
-        rem_cov[pa]++ ; rem_cov[pb]++ ; rem_cov[pc]++ ;
+
+        cov[pa]--;rem_cov[pb]++ ; rem_cov[pc]++ ;
     }
+    if (cov[pb] < 2 && rem_cov[pb] >= 2 && rem_cov[pa] >= 3 && rem_cov[pc] >= 3) { // pas encore de double attribution
+        cov[pb]++;rem_cov[pa]--; rem_cov[pc]-- ;
+        if (k== MEMO_LEVEL-1) {
+            bt_memo(k + 1,0);
+        } else {
+            bt(k + 1);
+        }
+
+        cov[pb]--;rem_cov[pa]++ ; rem_cov[pc]++ ;
+    }
+    if (cov[pc] < 2 && rem_cov[pc] >= 2 && rem_cov[pa] >= 3 && rem_cov[pb] >= 3) { // pas encore de double attribution
+        cov[pc]++;rem_cov[pa]--; rem_cov[pb]-- ;
+        if (k== MEMO_LEVEL-1) {
+            bt_memo(k + 1,0);
+        } else {
+            bt(k + 1);
+        }
+        cov[pc]--;rem_cov[pa]++ ; rem_cov[pb]++ ;
+    }
+
 }
 
 
