@@ -88,6 +88,10 @@ static typeRemCov tp[nbTriplets][3]; // liste des index de paires associées au 
 static uint32_t hashKey(hashCov key) ;
 static uint64_t wrapping_mul(u64 x,u64 c) ;
 static remT_Type * get_remT(remT_Type * remT);
+typedef struct {
+    FILE * fp ;
+    int begin_jid ;
+} fp_jobs ;
 
 
 
@@ -95,9 +99,13 @@ hash_element *tbHashElement = NULL ;
 
 static void bt(int k) ;
 static void bt_memo(int k,uint32_t hash_key );
-static ST_key_tb compute_dev(const typeRemCov *rem0,const Stage *ST1,const Stage *ST2,char *fname) ;
-static void print_info_st(FILE * fout,ST_key_tb st_key_tb) ;
+static ST_key_tb prepare_dev(const typeRemCov *rem0,const Stage *ST1,const Stage *ST2,char *fname) ;
 
+static ST_key_tb compute_dev(const typeRemCov *rem0,const Stage *ST1,const Stage *ST2,ST_key_tb st_key,char *fname) ;
+
+// static ST_key_tb compute_dev(const typeRemCov *rem0,const Stage *ST1,const Stage *ST2,char *fname) ;
+static void print_info_st(FILE * fout,ST_key_tb st_key_tb) ;
+static int check_sum2(long nb_key,char *name_fp ) ;
 int main(int argc, char **argv){
     c0 = clock();
     init_basic();
@@ -123,22 +131,28 @@ int main(int argc, char **argv){
     fprintf(stderr, "[orbites construites en %.1f s]\n", (double)(clock() - c0) / CLOCKS_PER_SEC);
  //   if (argc >= 3 && strcmp(argv[1], "--sample") == 0) { int K = atoi(argv[2]); compute_sample(K,rem0,ST1,ST2); return 0; }
     char fname[100];
-    if ( argc > 1) { strcpy(fname, argv[1]); } else {
-        sprintf(fname, "V2_C%d_S%dxS%d_tri%dX%d_cache%dbL%d.txt",CIBLE,PERM1,G_PERM2,MAXT,SIZE_W2,
-            MEMO_BITS,MEMO_LEVEL);
+    for (int ia =1 ;ia <= argc ;ia++) {
+        if (ia < argc && argv[ia][0] != '-') {
+            strcpy(fname, argv[ia]); break ;
+        } else if (ia == argc) {
+            sprintf(fname, "V2_C%d_S%dxS%d_tri%dX%d_cache%dbL%d.txt",CIBLE,PERM1,G_PERM2,MAXT,SIZE_W2,
+                MEMO_BITS,MEMO_LEVEL);
+        }
     }
-    ST_key_tb st_key_tb = compute_dev(rem0,ST1,ST2,fname);
-
-    if (argc >= 2 && strcmp(argv[1], "--info") == 0) {
-        print_info_st(stdout,st_key_tb); return 0;
+    ST_key_tb st_key_tb = prepare_dev(rem0,ST1,ST2,fname);
+    if (argc == 1 || argc >= 2 && strcmp(argv[1], "--comp") != 0) {
+        if (check_sum2(st_key_tb.nbKeyDev,fname )) return 0 ;
     }
-    if (argc >= 3 && strcmp(argv[1], "--sum") == 0) {
+    if (argc >= 2 && strcmp(argv[1], "--sum") == 0) {
     //    key_tb ktb = compute_merge_dev(rem0,ST1,ST2);
-        check_sum(st_key_tb.nbKeyDev,argv[2] ) ;
+    //    check_sum(st_key_tb.nbKeyDev,argv[2] ) ;
+    //    check_sum2(st_key_tb.nbKeyDev,fname ) ;
         return 0;
     }
         // *********  phase 2 **************************
     // developpement des feuilles par developpement recursif sur les paires de bt()
+    compute_dev(rem0,ST1,ST2,st_key_tb,fname) ;
+    check_sum2(st_key_tb.nbKeyDev,fname ) ;
     return 0;
 }
 /************ BEGIN ***************** phase 1 pour ST2 et ST1 *****************************/
@@ -294,19 +308,9 @@ u64 do_a_job (hashCov key,u64 weight,const typeRemCov *rem0,FILE *fp ) ;
 u64 last_job(FILE *fp ) ;
 
 
-typedef struct {
-    FILE * fp ;
-    int begin_jid ;
-} fp_jobs ;
-
-typedef struct {
-    hashCov key ;
-    u64 cnt ;
-} cnt_by_key  ;
-
 fp_jobs prepare_jobs( const char *fileName,const typeRemCov *rem0,ST_key_tb st_tb) ;
 // time_t t0 ;
-static ST_key_tb compute_dev(const typeRemCov *rem0,const Stage *ST1,const Stage *ST2,char *fname) {
+static ST_key_tb prepare_dev(const typeRemCov *rem0,const Stage *ST1,const Stage *ST2,char *fname) {
     // t0 = time(NULL);
     const key_tb ketb1 = compact_key(ST1) ;
     printf("ketb1 : %.1f ",(double)(clock() - c0) / CLOCKS_PER_SEC);
@@ -317,7 +321,22 @@ static ST_key_tb compute_dev(const typeRemCov *rem0,const Stage *ST1,const Stage
     st_key.ST2 = ST2 ;
     st_key.ktb1 = ketb1 ;
     st_key.ktb2 = ketb2 ;
+
+    for (int i =0;i<nbPairs;i++) { printf("%d ",rem0[i]); } printf("\n");
+    fp_jobs fpj = prepare_jobs(fname,rem0,st_key) ;
+    st_key.nbKeyDev = fpj.begin_jid ;
+    return st_key ;
+}
+static ST_key_tb compute_dev(const typeRemCov *rem0,const Stage *ST1,const Stage *ST2,ST_key_tb st_key,char * fname) {
+    FILE * fp = fopen(fname,"a");
+    if (fp == NULL) {
+        fprintf(stderr,"Error opening file %s for append\n",fname);
+        exit(3) ;
+    }
+    const key_tb ketb1 = st_key.ktb1 ;
+    const key_tb ketb2 = st_key.ktb2 ;
     int bad1 = 0, bad2a = 0 ,bad2b = 0 ;
+    tbHashElement = calloc ((1 << MEMO_BITS) , sizeof(tbHashElement[0]));
 
     hashCov mask_rem0_ask2 = 0 ;
     hashCov mask_rem0_ask1or2 = 0 ;
@@ -325,14 +344,11 @@ static ST_key_tb compute_dev(const typeRemCov *rem0,const Stage *ST1,const Stage
         if (rem0[i] == 0) mask_rem0_ask2 |= 1LL << (2*i+1) ;
         if (rem0[i] == 1 ) mask_rem0_ask1or2 |= 1LL << (2*i) ;
     }
-    for (int i =0;i<nbPairs;i++) { printf("%d ",rem0[i]); } printf("\n");
     printf("%llx\n",mask_rem0_ask2);
-    fp_jobs fpj = prepare_jobs(fname,rem0,st_key) ;
 
     int missed = 0 ;
-    init_jobs_usage(80000,0,fpj.begin_jid) ;
-
-    cnt_by_key *tb_key_in = calloc(1<< IN_BITS,sizeof(tb_key_in[0])) ;
+//    init_jobs_usage(80000,0,fpj.begin_jid) ;
+    init_jobs_usage(80000,0,0) ;
      for (int i1=0; i1<ketb1.nbKey; i1++) {
         hashCov h1 =  ketb1.tb[i1].key ;
         for (int i2=0; i2<ketb2.nbKey; i2++) {
@@ -350,17 +366,16 @@ static ST_key_tb compute_dev(const typeRemCov *rem0,const Stage *ST1,const Stage
             if ((hCor & mask_rem0_ask1or2) != mask_rem0_ask1or2 ) {
                 bad2b++ ; continue ;
             }
-            do_a_job (hC,ketb1.tb[i1].weight * ketb2.tb[i2].weight,rem0,fpj.fp ) ;
+            do_a_job (hC,ketb1.tb[i1].weight * ketb2.tb[i2].weight,rem0,fp ) ;
 
         }
     }
-    last_job(fpj.fp) ;
+    last_job(fp) ;
     printf("ju Total=%lld Missed=%d\n",ju.total,missed) ;
     st_key.nbKeyDev = ju.nh ;
     fflush(stdout);
-    fclose(fpj.fp);
-    check_sum(st_key.nbKeyDev,fname ) ;
-
+    fclose(fp);
+    // check_sum2(st_key.nbKeyDev,fname ) ;
     return st_key ;
 }
 
@@ -448,8 +463,9 @@ fp_jobs prepare_jobs( const char *fileName,const typeRemCov *rem0,ST_key_tb st_t
         while (fgets(line,200,fpj.fp)) {
             if (line[0] != '#') {
                 if (sscanf(line, "%ld %llu", &jid, &Total) == 2) {
-                    if (jid >= fpj.begin_jid  && jid <= st_tb.nbKeyDev) {
+                    if (jid >= fpj.begin_jid ) {
                         fpj.begin_jid = jid ;
+                        if (fpj.begin_jid > st_tb.nbKeyDev) {st_tb.nbKeyDev = fpj.begin_jid ;}
                     }
                 }
             }
@@ -461,7 +477,7 @@ fp_jobs prepare_jobs( const char *fileName,const typeRemCov *rem0,ST_key_tb st_t
     if (!fpj.fp) { perror("res"); return fpj ; }
     print_info_st(fpj.fp,st_tb);
     printf(" fichier %s, deja faits : %d\n", fname, fpj.begin_jid);
-    tbHashElement = calloc ((1 << MEMO_BITS) , sizeof(tbHashElement[0]));
+    fclose(fpj.fp);
     return fpj ;
 }
 
@@ -584,20 +600,22 @@ static void print_info_st(FILE * fout,ST_key_tb st_key_tb) {
 }
 
 
-void check_sum(long nb_key,char *name_fp ) {
+int check_sum2(long nb_key,char *name_fp ) {
     unsigned long long total = 0;
     long  missing = 0;
-    printf("CHECKSUM nb_key=%ld\n", nb_key);
+    printf("CHECKSUM %d \n",nb_key);
     FILE *fp = fopen(name_fp, "r");
-    long jid;  u64 T;
+    long jid ;  u64 T;
     if (!fp) {
         fprintf(stderr, "ouverture impossible : %s\n", name_fp);
+        return 0 ;
     }else {
         char line[200] ;
         while (fgets(line,200,fp)) {
             if (line[0] != '#') {
                 if (sscanf(line, "%ld %llu", &jid, &T) == 2) {
-                    if (jid >= 0 && jid <= nb_key ) {
+                    if (nb_key < jid) nb_key = jid ;
+                    if (jid >= 0 && jid >= nb_key ) {
                         total =  T;
                     }
                 }
@@ -609,10 +627,12 @@ void check_sum(long nb_key,char *name_fp ) {
     missing = nb_key -jid  ;
     printf("jobs termines : %ld / %ld   manquants : %ld\n", jid, nb_key, missing);
     printf("TOTAL (partiel si manquants) = %llu\n", total);
-    if (missing == 0)
+    if (missing == 0) {
         printf("Comparaison avec N attendu 125047355835960 : %s\n",
                total == 125047355835960ULL ? "IDENTIQUE" : "DIFFERENT");
-
+        return 1 ;
+    }
+    return 0 ;
 }
 /*********************** routines de construction *****************************************/
 static Stage * build_ST1(void) {
