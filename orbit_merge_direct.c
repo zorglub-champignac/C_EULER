@@ -67,13 +67,19 @@
 #include <time.h>
 
 
-#define CIBLE 20
+#define CIBLE 24
 #include "cible.h"
 
 #include "orbit.h"
 
 #define MEMO_BITS 20
 #define MEMO_LEVEL 10
+
+#define MEMO_2
+
+#if defined MEMO_2
+#define MEMO_LEVEL2 13
+#endif
 
 #define IN_BITS 23
 
@@ -96,6 +102,9 @@ typedef struct {
 
 
 hash_element *tbHashElement = NULL ;
+#if defined MEMO_2
+hash_element *tbHashElement2 = NULL ;
+#endif
 
 static void bt(int k) ;
 static void bt_memo(int k,uint32_t hash_key );
@@ -337,6 +346,9 @@ static ST_key_tb compute_dev(const typeRemCov *rem0,const Stage *ST1,const Stage
     const key_tb ketb2 = st_key.ktb2 ;
     int bad1 = 0, bad2a = 0 ,bad2b = 0 ;
     tbHashElement = calloc ((1 << MEMO_BITS) , sizeof(tbHashElement[0]));
+#if defined MEMO_2
+   tbHashElement2 = calloc ((1 << MEMO_BITS) , sizeof(tbHashElement2[0]));
+#endif
 
     hashCov mask_rem0_ask2 = 0 ;
     hashCov mask_rem0_ask1or2 = 0 ;
@@ -534,7 +546,48 @@ static void bt(const int k)
     }
 
 }
+#if defined MEMO_2
 
+void bt_memo2(int k,uint32_t hash_key, uint32_t hash_key2) {
+    if ( k== MEMO_LEVEL2 ) {
+        hashCov key2 = covToKey(cov);
+        hash_key2 = hashKey(key2) ;
+        if (tbHashElement2[hash_key2].key == key2) {
+            cnt += tbHashElement2[hash_key2].cnt ;
+            tbHashElement[hash_key].cnt += tbHashElement2[hash_key2].cnt ;
+            return ;
+        } else {
+            tbHashElement2[hash_key2].key = key2 ;
+            tbHashElement2[hash_key2].cnt = 0 ;
+            // cnt_cache = 0 ;
+        }
+    } else if ( k == nbRemT) {
+        tbHashElement[hash_key].cnt ++ ;
+        tbHashElement2[hash_key2].cnt ++ ;
+        cnt ++ ;
+        return ;
+    }
+    const typeRemCov pa = remT_bt[k][0]; const typeRemCov  pb = remT_bt[k][1]; const typeRemCov  pc = remT_bt[k][2];
+    if (cov[pa] < 2 && rem_cov[pa] >= 2 && rem_cov[pb] >= 3 && rem_cov[pc] >= 3) { // pas encore de double attribution
+        cov[pa]++;rem_cov[pb]--; rem_cov[pc]-- ;
+        bt_memo2(k + 1,hash_key,hash_key2);
+        cov[pa]--;rem_cov[pb]++ ; rem_cov[pc]++ ;
+    }
+    if (cov[pb] < 2 && rem_cov[pb] >= 2 && rem_cov[pa] >= 3 && rem_cov[pc] >= 3) { // pas encore de double attribution
+        cov[pb]++;rem_cov[pa]--; rem_cov[pc]-- ;
+        bt_memo2(k + 1,hash_key,hash_key2);
+        cov[pb]--;rem_cov[pa]++ ; rem_cov[pc]++ ;
+    }
+    if (cov[pc] < 2 && rem_cov[pc] >= 2 && rem_cov[pa] >= 3 && rem_cov[pb] >= 3) { // pas encore de double attribution
+        cov[pc]++;rem_cov[pa]--; rem_cov[pb]-- ;
+        bt_memo2(k + 1,hash_key,hash_key2);
+        cov[pc]--;rem_cov[pa]++ ; rem_cov[pb]++ ;
+    }
+
+}
+
+
+#endif
 
 void bt_memo(int k,uint32_t hash_key) {
     if ( k== MEMO_LEVEL ) {
@@ -556,17 +609,32 @@ void bt_memo(int k,uint32_t hash_key) {
     const typeRemCov pa = remT_bt[k][0]; const typeRemCov  pb = remT_bt[k][1]; const typeRemCov  pc = remT_bt[k][2];
     if (cov[pa] < 2 && rem_cov[pa] >= 2 && rem_cov[pb] >= 3 && rem_cov[pc] >= 3) { // pas encore de double attribution
         cov[pa]++;rem_cov[pb]--; rem_cov[pc]-- ;
+#if defined MEMO_2
+        if (k== MEMO_LEVEL2-1)
+            bt_memo2(k + 1,hash_key,0);
+        else
+#endif
         bt_memo(k + 1,hash_key);
         cov[pa]--;rem_cov[pb]++ ; rem_cov[pc]++ ;
     }
     if (cov[pb] < 2 && rem_cov[pb] >= 2 && rem_cov[pa] >= 3 && rem_cov[pc] >= 3) { // pas encore de double attribution
         cov[pb]++;rem_cov[pa]--; rem_cov[pc]-- ;
-        bt_memo(k + 1,hash_key);
+#if defined MEMO_2
+        if (k== MEMO_LEVEL2-1)
+            bt_memo2(k + 1,hash_key,0);
+        else
+#endif
+            bt_memo(k + 1,hash_key);
         cov[pb]--;rem_cov[pa]++ ; rem_cov[pc]++ ;
     }
     if (cov[pc] < 2 && rem_cov[pc] >= 2 && rem_cov[pa] >= 3 && rem_cov[pb] >= 3) { // pas encore de double attribution
         cov[pc]++;rem_cov[pa]--; rem_cov[pb]-- ;
-        bt_memo(k + 1,hash_key);
+#if defined MEMO_2
+        if (k== MEMO_LEVEL2-1)
+            bt_memo2(k + 1,hash_key,0);
+        else
+#endif
+            bt_memo(k + 1,hash_key);
         cov[pc]--;rem_cov[pa]++ ; rem_cov[pb]++ ;
     }
 
