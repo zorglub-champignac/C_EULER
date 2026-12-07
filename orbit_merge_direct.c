@@ -67,7 +67,7 @@
 #include <time.h>
 
 
-#define CIBLE 24
+#define CIBLE 15
 #include "cible.h"
 
 #include "orbit.h"
@@ -75,10 +75,14 @@
 #define MEMO_BITS 20
 #define MEMO_LEVEL 10
 
+static int merge1 = 0 ;
+
 #define MEMO_2
 
+static int merge2 = 0 ;
+
 #if defined MEMO_2
-#define MEMO_LEVEL2 13
+#define MEMO_LEVEL2 15
 #endif
 
 #define IN_BITS 23
@@ -277,7 +281,7 @@ void merge_k_element(k_element *k1,const k_element *k2) {
 int compute_key_tb_diff (key_tb * tb_elem) {
     int nbMerge = 0 ;
     qsort(tb_elem->tb,tb_elem->nbKey,sizeof(k_element),cmp_k_element) ;
-    printf("qsort: %.1f \n",(double)(clock() - c0) / CLOCKS_PER_SEC);
+ //   printf("%.1f qsort\n",(double)(clock() - c0) / CLOCKS_PER_SEC);
 
     int nbElemDif = 1 ;
     hashCov ant_key = tb_elem->tb[0].key ;
@@ -294,7 +298,8 @@ int compute_key_tb_diff (key_tb * tb_elem) {
             merge_k_element(tb_elem->tb+nbElemDif-1,tb_elem->tb+i) ;
         }
     }
-    printf("nbKey=%d Diff=%d merge=%d\n",tb_elem->nbKey,nbElemDif,nbMerge) ;
+    printf("%.1fs qsort, nbKey=%d Merge=%d =>%d\n",
+        (double)(clock() - c0) / CLOCKS_PER_SEC,tb_elem->nbKey,nbElemDif,nbMerge) ;
     tb_elem->nbKey = nbElemDif ;
     return nbElemDif ;
 }
@@ -320,18 +325,13 @@ u64 last_job(FILE *fp ) ;
 fp_jobs prepare_jobs( const char *fileName,const typeRemCov *rem0,ST_key_tb st_tb) ;
 // time_t t0 ;
 static ST_key_tb prepare_dev(const typeRemCov *rem0,const Stage *ST1,const Stage *ST2,char *fname) {
-    // t0 = time(NULL);
     const key_tb ketb1 = compact_key(ST1) ;
-    printf("ketb1 : %.1f ",(double)(clock() - c0) / CLOCKS_PER_SEC);
     const key_tb ketb2 = compact_key(ST2) ;
-    printf("ketb2 : %.1f \n",(double)(clock() - c0) / CLOCKS_PER_SEC);
     ST_key_tb st_key ;
     st_key.ST1 = ST1 ;
     st_key.ST2 = ST2 ;
     st_key.ktb1 = ketb1 ;
     st_key.ktb2 = ketb2 ;
-
-    for (int i =0;i<nbPairs;i++) { printf("%d ",rem0[i]); } printf("\n");
     fp_jobs fpj = prepare_jobs(fname,rem0,st_key) ;
     st_key.nbKeyDev = fpj.begin_jid ;
     return st_key ;
@@ -356,10 +356,7 @@ static ST_key_tb compute_dev(const typeRemCov *rem0,const Stage *ST1,const Stage
         if (rem0[i] == 0) mask_rem0_ask2 |= 1LL << (2*i+1) ;
         if (rem0[i] == 1 ) mask_rem0_ask1or2 |= 1LL << (2*i) ;
     }
-    printf("%llx\n",mask_rem0_ask2);
-
     int missed = 0 ;
-//    init_jobs_usage(80000,0,fpj.begin_jid) ;
     init_jobs_usage(80000,0,0) ;
      for (int i1=0; i1<ketb1.nbKey; i1++) {
         hashCov h1 =  ketb1.tb[i1].key ;
@@ -383,11 +380,9 @@ static ST_key_tb compute_dev(const typeRemCov *rem0,const Stage *ST1,const Stage
         }
     }
     last_job(fp) ;
-    printf("ju Total=%lld Missed=%d\n",ju.total,missed) ;
     st_key.nbKeyDev = ju.nh ;
     fflush(stdout);
     fclose(fp);
-    // check_sum2(st_key.nbKeyDev,fname ) ;
     return st_key ;
 }
 
@@ -423,8 +418,7 @@ void init_jobs_usage(int period,u64 total,int jobs_done) {
         ju.np = 0 ;
         ju.nh = 0 ;
     }
-   fprintf(stdout," init_jobs : period=%d np=%d nh=%d\n",ju.period,ju.np,ju.nh) ;
-  }
+}
 
 void add_job_usage(u64 cost,FILE *fp) {
     ju.total += cost ;
@@ -506,14 +500,6 @@ static void bt(const int k)
         memcpy(&remT_bt,get_remT(NULL),sizeof(remT_Type)) ;
         return ;
     }
-    if (k == nbRemT) {
-        if (MEMO_LEVEL < nbRemT) {
-            printf("Error for level %d over %d must be bt_memo()\n",nbRemT,MEMO_LEVEL) ;
-            exit (4);
-        }
-        cnt++;
-        return ;
-    }
     const typeRemCov pa = remT_bt[k][0]; const typeRemCov  pb = remT_bt[k][1]; const typeRemCov  pc = remT_bt[k][2];
     if (cov[pa] < 2 && rem_cov[pa] >= 2 && rem_cov[pb] >= 3 && rem_cov[pc] >= 3) { // pas encore de double attribution
         cov[pa]++;rem_cov[pb]--; rem_cov[pc]-- ;
@@ -547,7 +533,6 @@ static void bt(const int k)
 
 }
 #if defined MEMO_2
-
 void bt_memo2(int k,uint32_t hash_key, uint32_t hash_key2) {
     if ( k== MEMO_LEVEL2 ) {
         hashCov key2 = covToKey(cov);
@@ -555,11 +540,11 @@ void bt_memo2(int k,uint32_t hash_key, uint32_t hash_key2) {
         if (tbHashElement2[hash_key2].key == key2) {
             cnt += tbHashElement2[hash_key2].cnt ;
             tbHashElement[hash_key].cnt += tbHashElement2[hash_key2].cnt ;
+            merge2++ ;
             return ;
         } else {
             tbHashElement2[hash_key2].key = key2 ;
             tbHashElement2[hash_key2].cnt = 0 ;
-            // cnt_cache = 0 ;
         }
     } else if ( k == nbRemT) {
         tbHashElement[hash_key].cnt ++ ;
@@ -588,24 +573,27 @@ void bt_memo2(int k,uint32_t hash_key, uint32_t hash_key2) {
 
 
 #endif
-
 void bt_memo(int k,uint32_t hash_key) {
     if ( k== MEMO_LEVEL ) {
         hashCov key = covToKey(cov);
         hash_key = hashKey(key) ;
         if (tbHashElement[hash_key].key == key) {
+            merge1++ ;
             cnt += tbHashElement[hash_key].cnt ;
             return ;
         } else {
             tbHashElement[hash_key].key = key ;
             tbHashElement[hash_key].cnt = 0 ;
-            // cnt_cache = 0 ;
         }
-    } else if ( k == nbRemT) {
+
+    }
+#if !defined MEMO_2
+    else if ( k == nbRemT) {
         tbHashElement[hash_key].cnt ++ ;
         cnt ++ ;
         return ;
     }
+#endif
     const typeRemCov pa = remT_bt[k][0]; const typeRemCov  pb = remT_bt[k][1]; const typeRemCov  pc = remT_bt[k][2];
     if (cov[pa] < 2 && rem_cov[pa] >= 2 && rem_cov[pb] >= 3 && rem_cov[pc] >= 3) { // pas encore de double attribution
         cov[pa]++;rem_cov[pb]--; rem_cov[pc]-- ;
@@ -691,6 +679,14 @@ int check_sum2(long nb_key,char *name_fp ) {
             }
         }
     }
+#if defined MEMO_2
+    fprintf(fp,"# merge: niveau 1=%d niveau 2=%d pour %d jobs\n",merge1,merge2,nb_key);
+    fprintf(stdout,"merge: niveau 1=%d niveau 2=%d pour %d jobs\n",merge1,merge2,nb_key);
+#else
+    fprintf(fp,"# merge: %d pour %d jobs\n",merge1,nb_key);
+    fprintf(stdout,"merge: %d pour %d jobs\n",merge1,nb_key);
+#endif
+
     fclose(fp);
 
     missing = nb_key -jid  ;
