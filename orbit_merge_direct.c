@@ -73,7 +73,7 @@
 #include "orbit.h"
 
 #define MEMO_BITS 20
-#define MEMO_LEVEL 11
+#define MEMO_LEVEL 10
 
 static int merge1 = 0 ;
 
@@ -108,8 +108,7 @@ hash_element *tbHashElement = NULL ;
 hash_element *tbHashElement2 = NULL ;
 #endif
 
-static void bt(int k,uint32_t hash_key, uint32_t hash_key2) ;
-static void bt_memo(int k,uint32_t hash_key );
+static void bt(int k) ;
 static ST_key_tb prepare_dev(const typeRemCov *rem0,const Stage *ST1,const Stage *ST2,char *fname) ;
 
 static ST_key_tb compute_dev(const typeRemCov *rem0,const Stage *ST1,const Stage *ST2,ST_key_tb st_key,char *fname) ;
@@ -123,13 +122,13 @@ int main(int argc, char **argv){
     printf("Execution %s\n",CIBLE_NAME);
     // ************* construction deterministe   ************
     Stage * ST1 = build_ST1(); printf("buid_st1 OK\n");
-    Stage * ST2 = build_ST2();  printf("buid_st2 OK\n");
+    Stage * ST2 = build_ST2();  printf("buid_st2 OK\n"); fflush(stdout);
     const typeRemCov * rem0 ;
     {
         remT_Type * remT = build_remT(ST1,ST2); // remT temporaire
         rem0 = build_rem0(remT); // calcul de rem0 a partir de remT
         get_remT(remT); // initialise get_remT avec pour remT pour bt
-        bt(-1,0,0); // premier appel de bt qui utilise get_remT pour recuperer remT en lovcal
+        bt(-1); // premier appel de bt qui utilise get_remT pour recuperer remT en lovcal
     }
     // ************* phase 1 pour ST2  puis ST1 ************
     // developpement des triplets par recursion de stage_dfs () => leafs
@@ -436,7 +435,7 @@ u64 do_a_job (hashCov key,u64 weight,const typeRemCov *rem0,FILE *fp ) {
         rem_cov[p] = (typeRemCov)(cov[p] + rem0[p]) ;
     }
     cnt = 0;
-    bt(0,0,0);
+    bt(0 );
     u64 cost= weight*cnt ;
     add_job_usage(cost,fp) ;
     return cnt ;
@@ -491,13 +490,15 @@ fp_jobs prepare_jobs( const char *fileName,const typeRemCov *rem0,ST_key_tb st_t
 // Utilise dans la phase 2 (jobs)
 static int bt_init = 1 ;
 static remT_Type remT_bt = {0};
-static void bt(const int k,uint32_t hash_key, uint32_t hash_key2)
+static void bt(const int k /*,uint32_t hash_key, uint32_t hash_key2*/)
 {
     if (bt_init) {
         bt_init = 0 ;
         memcpy(&remT_bt,get_remT(NULL),sizeof(remT_Type)) ;
         return ;
     }
+    static uint32_t hash_key ;
+    static uint32_t hash_key2 ;
 #if defined MEMO_2
     if ( k== MEMO_LEVEL2 ) {
         hashCov key2 = covToKey(cov);
@@ -537,130 +538,18 @@ static void bt(const int k,uint32_t hash_key, uint32_t hash_key2)
     const typeRemCov pa = remT_bt[k][0]; const typeRemCov  pb = remT_bt[k][1]; const typeRemCov  pc = remT_bt[k][2];
     if (cov[pa] < 2 && rem_cov[pa] >= 2 && rem_cov[pb] >= 3 && rem_cov[pc] >= 3) { // pas encore de double attribution
         cov[pa]++;rem_cov[pb]--; rem_cov[pc]-- ;
-        /*if (k== MEMO_LEVEL-1) {
-            bt_memo(k + 1,0);
-        } else {
-            bt(k + 1);
-        }*/
-        bt(k+1,hash_key,hash_key2);
-
+        bt(k+1);
         cov[pa]--;rem_cov[pb]++ ; rem_cov[pc]++ ;
     }
     if (cov[pb] < 2 && rem_cov[pb] >= 2 && rem_cov[pa] >= 3 && rem_cov[pc] >= 3) { // pas encore de double attribution
         cov[pb]++;rem_cov[pa]--; rem_cov[pc]-- ;
-        /*if (k== MEMO_LEVEL-1) {
-            bt_memo(k + 1,0);
-        } else {
-            bt(k + 1);
-        }*/
-        bt(k+1,hash_key,hash_key2);
-
+        bt(k+1);
         cov[pb]--;rem_cov[pa]++ ; rem_cov[pc]++ ;
     }
     if (cov[pc] < 2 && rem_cov[pc] >= 2 && rem_cov[pa] >= 3 && rem_cov[pb] >= 3) { // pas encore de double attribution
         cov[pc]++;rem_cov[pa]--; rem_cov[pb]-- ;
-        /*if (k== MEMO_LEVEL-1) {
-            bt_memo(k + 1,0);
-        } else {
-            bt(k + 1);
-        }*/
-       bt(k+1,hash_key,hash_key2);
+       bt(k+1);
        cov[pc]--;rem_cov[pa]++ ; rem_cov[pb]++ ;
-    }
-
-}
-#if defined MEMO_2
-void bt_memo2(int k,uint32_t hash_key, uint32_t hash_key2) {
-    if ( k== MEMO_LEVEL2 ) {
-        hashCov key2 = covToKey(cov);
-        hash_key2 = hashKey(key2) ;
-        if (tbHashElement2[hash_key2].key == key2) {
-            cnt += tbHashElement2[hash_key2].cnt ;
-            tbHashElement[hash_key].cnt += tbHashElement2[hash_key2].cnt ;
-            merge2++ ;
-            return ;
-        } else {
-            tbHashElement2[hash_key2].key = key2 ;
-            tbHashElement2[hash_key2].cnt = 0 ;
-        }
-    } else if ( k == nbRemT) {
-        tbHashElement[hash_key].cnt ++ ;
-        tbHashElement2[hash_key2].cnt ++ ;
-        cnt ++ ;
-        return ;
-    }
-    const typeRemCov pa = remT_bt[k][0]; const typeRemCov  pb = remT_bt[k][1]; const typeRemCov  pc = remT_bt[k][2];
-    if (cov[pa] < 2 && rem_cov[pa] >= 2 && rem_cov[pb] >= 3 && rem_cov[pc] >= 3) { // pas encore de double attribution
-        cov[pa]++;rem_cov[pb]--; rem_cov[pc]-- ;
-        bt_memo2(k + 1,hash_key,hash_key2);
-        cov[pa]--;rem_cov[pb]++ ; rem_cov[pc]++ ;
-    }
-    if (cov[pb] < 2 && rem_cov[pb] >= 2 && rem_cov[pa] >= 3 && rem_cov[pc] >= 3) { // pas encore de double attribution
-        cov[pb]++;rem_cov[pa]--; rem_cov[pc]-- ;
-        bt_memo2(k + 1,hash_key,hash_key2);
-        cov[pb]--;rem_cov[pa]++ ; rem_cov[pc]++ ;
-    }
-    if (cov[pc] < 2 && rem_cov[pc] >= 2 && rem_cov[pa] >= 3 && rem_cov[pb] >= 3) { // pas encore de double attribution
-        cov[pc]++;rem_cov[pa]--; rem_cov[pb]-- ;
-        bt_memo2(k + 1,hash_key,hash_key2);
-        cov[pc]--;rem_cov[pa]++ ; rem_cov[pb]++ ;
-    }
-
-}
-
-
-#endif
-void bt_memo(int k,uint32_t hash_key) {
-    if ( k== MEMO_LEVEL ) {
-        hashCov key = covToKey(cov);
-        hash_key = hashKey(key) ;
-        if (tbHashElement[hash_key].key == key) {
-            merge1++ ;
-            cnt += tbHashElement[hash_key].cnt ;
-            return ;
-        } else {
-            tbHashElement[hash_key].key = key ;
-            tbHashElement[hash_key].cnt = 0 ;
-        }
-
-    }
-#if !defined MEMO_2
-    else if ( k == nbRemT) {
-        tbHashElement[hash_key].cnt ++ ;
-        cnt ++ ;
-        return ;
-    }
-#endif
-    const typeRemCov pa = remT_bt[k][0]; const typeRemCov  pb = remT_bt[k][1]; const typeRemCov  pc = remT_bt[k][2];
-    if (cov[pa] < 2 && rem_cov[pa] >= 2 && rem_cov[pb] >= 3 && rem_cov[pc] >= 3) { // pas encore de double attribution
-        cov[pa]++;rem_cov[pb]--; rem_cov[pc]-- ;
-#if defined MEMO_2
-        if (k== MEMO_LEVEL2-1)
-            bt_memo2(k + 1,hash_key,0);
-        else
-#endif
-        bt_memo(k + 1,hash_key);
-        cov[pa]--;rem_cov[pb]++ ; rem_cov[pc]++ ;
-    }
-    if (cov[pb] < 2 && rem_cov[pb] >= 2 && rem_cov[pa] >= 3 && rem_cov[pc] >= 3) { // pas encore de double attribution
-        cov[pb]++;rem_cov[pa]--; rem_cov[pc]-- ;
-#if defined MEMO_2
-        if (k== MEMO_LEVEL2-1)
-            bt_memo2(k + 1,hash_key,0);
-        else
-#endif
-            bt_memo(k + 1,hash_key);
-        cov[pb]--;rem_cov[pa]++ ; rem_cov[pc]++ ;
-    }
-    if (cov[pc] < 2 && rem_cov[pc] >= 2 && rem_cov[pa] >= 3 && rem_cov[pb] >= 3) { // pas encore de double attribution
-        cov[pc]++;rem_cov[pa]--; rem_cov[pb]-- ;
-#if defined MEMO_2
-        if (k== MEMO_LEVEL2-1)
-            bt_memo2(k + 1,hash_key,0);
-        else
-#endif
-            bt_memo(k + 1,hash_key);
-        cov[pc]--;rem_cov[pa]++ ; rem_cov[pb]++ ;
     }
 
 }
@@ -741,7 +630,6 @@ static Stage * build_ST1(void) {
     static int perms1[NBPERM1][8] ; // liste des NBPERM permutation de [0..PERM1[
     static typeRemCov  W1[MAXT] ; // liste des triplets de [0,PERM1[
     // 012 013 014 023 024 034 123 124 134 234
-
 
     // int k = 0;
     for (int k=0, a = 0; a < PERM1; a++)

@@ -8,15 +8,15 @@
 
 #if CIBLE == 1
 #   define CIBLE_NAME  "perm5_W4"
-#   define PERM1 5  // permutation de [012..4[
-#   define NBPERM1 120 //5!
-#   define MAXT   10  // 5x4x3
+#   define PERM1 6  // permutation de [012..4[
+#   define NBPERM1 720 //5!
+#   define MAXT   20  // 6x5x4/6
 #   define SIZE_W2 4
 #   define LIST_W2 {{5,6,7},{0,5,6},{0,5,7},{0,6,7}}
-#   define PERM2   5
-#   define G_PERM2 3
-#   define NBPERM2 6
-#   define nbRemT 42  // NbTriplets - MAXT - SIZE_W2  56-(10+4)
+#   define PERM2   6
+#   define G_PERM2 2
+#   define NBPERM2 2
+#   define nbRemT 32  // NbTriplets - MAXT - SIZE_W2  56-(10+4)
 #elif CIBLE == 2
 #   define CIBLE_NAME  "perm6_W6"
 #   define PERM1   6  // permutation de [012..4[
@@ -30,7 +30,7 @@
 #   define nbRemT 30  // NbTriplets - MAXT - SIZE_W2  56-(20+6)
 #elif CIBLE == 3
 #   define CIBLE_NAME  "perm6_W12"
-#   define PERM1   6  // permutation de [012..4[
+#   define PERM1   6  // permutation de [012..5[
 #   define NBPERM1 720 // 6!
 #   define MAXT    20 // 6x5x4/6
 #   define SIZE_W2 12
@@ -144,7 +144,8 @@
 #   define NBPERM1 720 // 6!
 #   define MAXT    20 // 6x5x4/6
 #   define SIZE_W2 4
-#   define LIST_W2 {{0,4,6},{0,4,7},{1,5,6},{1,5,7}}
+//#   define LIST_W2 {{0,4,6},{0,4,7},{1,5,6},{1,5,7}}
+#   define LIST_W2 {{0,4,6},{0,4,7},{0,5,6},{0,5,7}}
 #   define PERM2   6
 #   define G_PERM2 2
 #   define NBPERM2 2
@@ -156,6 +157,7 @@
 #   define MAXT    20 // 6x5x4/6
 #   define SIZE_W2 2
 #   define LIST_W2 {{0,4,6},{0,4,7}}
+#   define LIST_W2 {{0,1,6},{0,1,7}}
 #   define PERM2   6
 #   define G_PERM2 2
 #   define NBPERM2 2
@@ -359,6 +361,28 @@
 #   define G_PERM2 2
 #   define NBPERM2 2
 #   define nbRemT 27  // NbTriplets - MAXT - SIZE_W2  56-(20+9)
+#elif CIBLE == 33
+#   define CIBLE_NAME  "perm7_W2"
+#   define PERM1   5  // permutation de [012..6[
+#   define NBPERM1 120 // 5!
+#   define MAXT    10 // 5x4x3/6
+#   define SIZE_W2 12
+#   define LIST_W2 {{0,1,5},{0,1,6},{0,1,7},{0,2,5},{0,2,6},{0,2,7},{1,2,5},{1,2,6},{1,2,7},{0,4,5},{0,4,6},{0,4,7}}
+#   define PERM2   5
+#   define G_PERM2 3
+#   define NBPERM2 6
+#   define nbRemT 34  // NbTriplets - MAXT - SIZE_W2  56-(10+15)
+#elif CIBLE == 34
+#   define CIBLE_NAME  "perm7_W2"
+#   define PERM1   7  // permutation de [012..6[
+#   define NBPERM1 5040 //7!
+#   define MAXT    35 //7x6x5/6
+#   define SIZE_W2 2
+#   define LIST_W2 {{0,1,7},{0,2,7}}
+#   define PERM2   7
+#   define G_PERM2 1
+#   define NBPERM2 1
+#   define nbRemT 19  // NbTriplets - MAXT - SIZE_W2  56-(35+2)
 #endif
 
 

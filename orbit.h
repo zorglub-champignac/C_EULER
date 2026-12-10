@@ -25,7 +25,7 @@ typedef struct {
 } jobs_usage;
 
 typedef struct {
-    typeRemCov pairs[MAXT] ;        // paire choisie pour chaque triplet (MAXT pour ST1, SIZE_W1 pour ST2)
+    typeRemCov pairs[nbPairs] ;        // paire choisie pour chaque triplet (MAXT pour ST1, SIZE_W1 pour ST2)
     int16_t weight;                 //ponderation
 } Leaf;
 
@@ -35,7 +35,7 @@ typedef struct {
 } HashLeaf;
 
 typedef struct {
-    typeRemCov recip_tri[MAXT] ;
+    typeRemCov recip_tri[nbPairs] ;
     typeRemCov direct_pair[nbPairs]  ;
 }Perm;
 typedef struct {
@@ -43,7 +43,7 @@ typedef struct {
     int nbPerm;                          // nbT : nombre de triplets, nbPerm : nombre de permutations.
     const typeRemCov *W;                       // liste des triplets (invariant)
     typeRemCov cov[nbPairs];                        // couverture des paires
-    typeRemCov curPair[MAXT];
+    typeRemCov curPair[nbPairs];
     Leaf *leafs; long nleaf, cap;
     long wAssign;                       // poids total du developpement
     int killer;
