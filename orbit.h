@@ -25,7 +25,7 @@ typedef struct {
 } jobs_usage;
 
 typedef struct {
-    typeRemCov pairs[nbPairs] ;        // paire choisie pour chaque triplet (MAXT pour ST1, SIZE_W1 pour ST2)
+    typeRemCov pairs[nbTriplets] ;        // paire choisie pour chaque triplet (MAXT pour ST1, SIZE_W1 pour ST2)
     int16_t weight;                 //ponderation
 } Leaf;
 
@@ -35,15 +35,15 @@ typedef struct {
 } HashLeaf;
 
 typedef struct {
-    typeRemCov recip_tri[nbPairs] ;
-    typeRemCov direct_pair[nbPairs]  ;
+    typeRemCov recip_tri[nbTriplets] ;
+    typeRemCov direct_pair[nbTriplets]  ;
 }Perm;
 typedef struct {
     typeRemCov nbT;
     int nbPerm;                          // nbT : nombre de triplets, nbPerm : nombre de permutations.
     const typeRemCov *W;                       // liste des triplets (invariant)
     typeRemCov cov[nbPairs];                        // couverture des paires
-    typeRemCov curPair[nbPairs];
+    typeRemCov curPair[nbTriplets];
     Leaf *leafs; long nleaf, cap;
     long wAssign;                       // poids total du developpement
     int killer;
@@ -95,6 +95,7 @@ static void print_info(FILE * fout,all_key_tb all_tb) ;
 static void compute_sample( int K,const typeRemCov *rem0,const Stage *ST1,const Stage *ST2) ;
 
 static int gen_group(int lo, int m, int perms[][8]) ;
+static int gen_pair_group(int lo, int m, int perms[][8]) ;
 static all_key_tb compute_merge_dev(const typeRemCov *rem0,const Stage *ST1,const Stage *ST2) ;
 static void compute_jobs( const char *fileName,const typeRemCov *rem0const,all_key_tb all_tb) ;
 
