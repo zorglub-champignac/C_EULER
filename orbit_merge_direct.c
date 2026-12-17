@@ -67,13 +67,13 @@
 #include <time.h>
 
 
-#define CIBLE 13
+#define CIBLE 34
 #include "cible.h"
 
 #include "orbit.h"
 
 #define MEMO_BITS 20
-#define MEMO_LEVEL 10
+#define MEMO_LEVEL 9
 
 static int merge1 = 0 ;
 
@@ -118,6 +118,10 @@ static void print_info_st(FILE * fout,ST_key_tb st_key_tb) ;
 static int check_sum2(long nb_key,char *name_fp ) ;
 int main(int argc, char **argv){
     c0 = clock();
+    if (PERM1 >= 7) {
+        printf("PERM1=%d too hight\n",PERM1) ;
+        exit(4);
+    }
     init_basic();
     printf("Execution %s\n",CIBLE_NAME);
     // ************* construction deterministe   ************
