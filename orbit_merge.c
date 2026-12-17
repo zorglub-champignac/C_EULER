@@ -64,7 +64,7 @@
 #include <time.h>
 
 
-#define CIBLE 24
+#define CIBLE 20
 #include "cible.h"
 
 #include "orbit.h"
@@ -72,7 +72,7 @@
 #define MEMO_BITS 20
 #define MEMO_LEVEL 10
 
-#define MERGE_BITS 18
+#define MERGE_BITS 20
 // 0x2000000=33 554 432
 //#define MASK_MERGE ((1 << MERGE_BITS)-1)
 #define MAX_CONFLITS 20000000
@@ -98,13 +98,13 @@ uint64_t wrapping_mul(u64 x,u64 c) {
 
 }
 
-
+/*
 typedef struct {
     hashCov key ;
     u64 cnt ;
 
 } hash_element;
-
+*/
 remT_Type * get_remT(remT_Type * remT) {
     static remT_Type * initRemT = NULL ;
     if ( remT == NULL ) {
